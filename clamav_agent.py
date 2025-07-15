@@ -1,8 +1,7 @@
 import subprocess
 import socket
 import os
-import time
-import threading
+
 
 HOST = '0.0.0.0'
 PORT = 9000
@@ -12,29 +11,9 @@ uploads_dir = os.path.join(script_dir, 'uploads')
 
 def scan_file(file_path):
     print(f"[ClamAV Agent] Running ClamAV on {file_path}...")
-   
-    scanning = True
-    
-    def animate_scan():
-        chars = "|/-\\"
-        idx = 0
-        while scanning:
-            print(f'\r[ClamAV Agent] Scanning {chars[idx % len(chars)]} Please wait...', end='', flush=True)
-            idx += 1
-            time.sleep(0.2)
-    
-    # Start animation in background
-    animation_thread = threading.Thread(target=animate_scan)
-    animation_thread.daemon = True
-    animation_thread.start()
-
 
     result = subprocess.run(['clamscan', file_path], capture_output=True, text=True)
     
-
-    scanning = False
-    animation_thread.join(timeout=0.5)
-
     print('\r[ClamAV Agent] Scan completed')
     if (result.returncode == 2):
         return "Error: ClamAV encountered an error while scanning."
@@ -74,6 +53,7 @@ with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server_socket:
                 bytes_received += len(data)
 
         print(f"[ClamAV Agent] Received file: {filename}")
+        
         result = scan_file(filepath)
 
         print(f"[ClamAV Agent] Scan result for {filename}: {result}")
