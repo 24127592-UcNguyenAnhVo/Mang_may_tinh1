@@ -1,0 +1,12 @@
+# Ignore everything
+*
+
+# But allow .gitignore itself
+!.gitignore
+
+# Allow all .py files
+!*.py
+
+# Optional: allow Python files in subfolders too
+!*/        # un-ignore all folders
+!**/*.py   # un-ignore all .py files in any subdirectory
