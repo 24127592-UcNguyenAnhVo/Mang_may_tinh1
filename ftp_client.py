@@ -1,5 +1,6 @@
 from helper import*
 import operations
+import updownload
 
 class FTPClient:
     def __init__(self, server_ip='127.0.0.1', port=21):
@@ -9,7 +10,7 @@ class FTPClient:
         self.ssl_context = None
         self.current_dir = None
         self.is_connected = False
-        self.mode = 0  # Default to active mode
+        self.active_mode = False  # Default to active mode
     
     def connect(self, username=None, password=None):
         if not username:
@@ -28,9 +29,34 @@ class FTPClient:
     
     def disconnect(self):
         if self.is_connected and self.control_socket:
-            self.control_socket.sendall(b'QUIT\r\n')
-            self.control_socket.close()
-       
+            try:
+                # Send QUIT command and wait for response
+                self.control_socket.sendall(b'QUIT\r\n')
+                
+                # Wait for server response to QUIT command
+                try:
+                    response = self.control_socket.recv(1024)
+                    print(f"[Client] Server response to QUIT: {response.decode().strip()}")
+                except:
+                    pass  # Server might close connection immediately
+                
+                # If this is a TLS socket, properly close the TLS session
+                if hasattr(self.control_socket, 'unwrap'):
+                    try:
+                        # Properly terminate TLS session
+                        self.control_socket.unwrap()
+                    except:
+                        pass  # Ignore errors during TLS unwrap
+                        
+            except Exception as e:
+                print(f"[Client] Error during disconnect: {e}")
+            finally:
+                # Close the underlying socket
+                try:
+                    self.control_socket.close()
+                except:
+                    pass
+   
         self.is_connected = False
         self.control_socket = None
     
@@ -45,7 +71,14 @@ class FTPClient:
             print("[Client] Not connected to FTP server.")
             return None
         
-        return operations.ls_command(self.control_socket, self.current_dir, self.ssl_context, self.server_ip)
+        list = operations.ls_command(self.control_socket, self.current_dir, self.ssl_context)
+        if list is None:
+            print("[Client] Failed to retrieve directory listing.")
+            return None
+        print("[Client] Directory listing:")
+        for item in list:
+            print(f"  {item}")
+        return list
 
     def cd_command(self, directory):
         if not self.is_connected:
@@ -73,7 +106,31 @@ class FTPClient:
             print("[Client] Not connected to FTP server.")
             return None
         return operations.get_current_directory(self.control_socket)
+    
+    def put_command(self, local_file, remote_filename=None):
+        if not self.is_connected:
+            print("[Client] Not connected to FTP server.")
+            return None
+        return updownload.put_command(self.control_socket, local_file, remote_filename, active= self.active_mode)
 
+    def get_command(self, filename, local_path=None):
+        if not self.is_connected:
+            print("[Client] Not connected to FTP server.")
+            return None
+        return updownload.get_command(self.control_socket, filename, self.ssl_context, local_path, active= self.active_mode)
+    
+    def mput_command(self, local_files):
+        if not self.is_connected:
+            print("[Client] Not connected to FTP server.")
+            return None
+        return updownload.mput_command(self.control_socket, local_files, context = self.ssl_context, active= self.active_mode)
+    
+    def mget_command(self, filenames, local_path=None):
+        if not self.is_connected:
+            print("[Client] Not connected to FTP server.")
+            return None
+        return updownload.mget_command(self.control_socket, filenames, local_path, context = self.ssl_context, active= self.active_mode)
+    
 def main():
     # Example: Connect to a remote FTP server
     # Replace '192.168.1.100' with the actual IP of your FTP server
@@ -90,8 +147,9 @@ def main():
     with FTPClient(server_ip, port) as ftp:
         if ftp.connect():
             print(f"[Client] Successfully connected to FTP server at {server_ip}:{port}")
+            ftp.put_command('D:\Download\\book here\Calculus make easy.pdf')
+            #ftp.put_command('send/teet.txt')
             ftp.ls_command()
-            # Add your FTP operations here
         else:
             print(f"[Client] Failed to establish FTP connection to {server_ip}:{port}")
 

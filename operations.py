@@ -4,8 +4,10 @@ import ssl
 import updownload
 
 
-def ls_command(csocket, directory=None, context = None, server_ip='127.0.0.1'):
+def ls_command(csocket, directory=None, context = None):
     # Step 1: Open data socket in passive mode
+    server_ip = csocket.getpeername()[0]
+
     listen_socket = helper.establish_active_connection(csocket)
     if listen_socket is None:
         print("[Client] Failed to open data socket for listing.")
@@ -21,12 +23,8 @@ def ls_command(csocket, directory=None, context = None, server_ip='127.0.0.1'):
     listen_socket.close()
 
     if context: 
-        # Create a server context for the data connection
-        server_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        server_context.check_hostname = False
-        server_context.verify_mode = ssl.CERT_NONE
-        
-        dsocket = server_context.wrap_socket(dsocket, server_side=True)
+        session = csocket.session
+        dsocket = context.wrap_socket(dsocket, server_hostname=server_ip, session = session)
     # Step 3: Wait for server to start transfer (150 response)
     response = csocket.recv(1024).decode()
     if not response.startswith("150"):
@@ -38,10 +36,20 @@ def ls_command(csocket, directory=None, context = None, server_ip='127.0.0.1'):
     # Step 4: Read listing from data socket
     listing_data = b""
     while True:
-        chunk = dsocket.recv(4096)
-        if not chunk:
-            break
-        listing_data += chunk
+        try:
+            dsocket.settimeout(30)  # 30 second timeout
+            chunk = dsocket.recv(4096)
+            if not chunk:
+                break
+            listing_data += chunk
+        except socket.timeout:
+            print("[Client] Timeout while receiving directory listing")
+            dsocket.close()
+            return None
+        except socket.error as e:
+            print(f"[Client] Socket error during directory listing: {e}")
+            dsocket.close()
+            return None
     dsocket.close()
 
     # Step 5: Wait for transfer complete (226 response)

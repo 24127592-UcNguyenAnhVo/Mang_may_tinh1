@@ -9,9 +9,15 @@ def scan_file(file_path, server_ip='127.0.0.1', port=9000):
     
     client = socket.socket()
     try:
+        client.settimeout(30)  # 30 second timeout
         client.connect((server_ip, port))
+    except socket.timeout:
+        print(f"[Client] Connection timeout to clamav agent {server_ip}:{port}")
+        client.close()
+        return None
     except socket.error as e:
         print(f"[Client] Failed to connect to clamav agent: {e}")
+        client.close()
         return None
 
     print("[Client] Connected to clamav agent.")
@@ -66,10 +72,16 @@ def wait_for_scan():
 def probe_ftp_auth_requirements(server_ip, port=21, username = 'anonymous'):
     client = socket.socket()
     try:
+        client.settimeout(30)  # 30 second timeout
         client.connect((server_ip, port))
         print("[Client] Connected to FTP server.")
+    except socket.timeout:
+        print(f"[Client] Connection timeout to FTP server {server_ip}:{port}")
+        client.close()
+        return None
     except socket.error as e:
         print(f"[Client] Failed to connect to FTP server: {e}")
+        client.close()
         return None
 
     welcome_message = client.recv(1024).decode()
@@ -119,7 +131,7 @@ def upgrade_to_tls(csocket):
         return None, None
 
 # Returns a connected control socket and TLS context if applicable
-def establish_ftp_connection(server_ip, port, username, password = 'anonymous'):
+def establish_ftp_connection(server_ip, port, username = 'anonymous', password = 'anonymous'):
     auth_required = probe_ftp_auth_requirements(server_ip, port, username)
 
     if auth_required is None:
@@ -128,9 +140,15 @@ def establish_ftp_connection(server_ip, port, username, password = 'anonymous'):
     
     csocket = socket.socket()
     try:
+        csocket.settimeout(30)  # 30 second timeout
         csocket.connect((server_ip, port))
+    except socket.timeout:
+        print(f"[Client] Connection timeout to FTP server {server_ip}:{port}")
+        csocket.close()
+        return None, None
     except socket.error as e:
         print(f"[Client] Failed to connect to FTP server: {e}")
+        csocket.close()
         return None, None
     
     welcome_message = csocket.recv(1024).decode()    
@@ -190,10 +208,16 @@ def establish_ftp_connection(server_ip, port, username, password = 'anonymous'):
 def open_connection_to_server(server_ip, port):
     conn = socket.socket()
     try:
+        conn.settimeout(30)  # 30 second timeout
         conn.connect((server_ip, port))
         print("[Client] Data socket connected.")
+    except socket.timeout:
+        print(f"[Client] Connection timeout to {server_ip}:{port}")
+        conn.close()
+        return None
     except socket.error as e:
         print(f"[Client] Failed to connect to data socket: {e}")
+        conn.close()
         return None
     
     return conn

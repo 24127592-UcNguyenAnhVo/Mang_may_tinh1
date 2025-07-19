@@ -5,7 +5,7 @@ import operations
 
 # Function to download a file from the FTP server in server current directory
 # using active or passive mode
-def get_command(csocket, filename, local_path=None, active = True, server_ip='127.0.0.1'):
+def get_command(csocket, filename, local_path=None, context = None, active = True):
     if local_path is None:
         os.makedirs('downloads', exist_ok=True)
         local_path = os.path.join('downloads', filename)
@@ -27,14 +27,31 @@ def get_command(csocket, filename, local_path=None, active = True, server_ip='12
             listen_socket.close()
             return False
         
+        # In active mode, we act as server so server_side = True
         data_socket, addr = listen_socket.accept()
+        if context:
+            session = csocket.session
+            data_socket = context.wrap_socket(data_socket, server_side = True, session=session)
+
         print(f"[Client] Connected to server for file transfer: {addr}")
         with open(local_path, 'wb') as f:
             while True:
-                data = data_socket.recv(4096)
-                if not data:
-                    break
-                f.write(data)
+                try:
+                    data_socket.settimeout(60)  # 60 second timeout for data transfer
+                    data = data_socket.recv(4096)
+                    if not data:
+                        break
+                    f.write(data)
+                except socket.timeout:
+                    print("[Client] Data transfer timeout during download")
+                    data_socket.close()
+                    listen_socket.close()
+                    return False
+                except socket.error as e:
+                    print(f"[Client] Socket error during download: {e}")
+                    data_socket.close()
+                    listen_socket.close()
+                    return False
 
         data_socket.close()
         listen_socket.close()
@@ -68,7 +85,7 @@ def get_command(csocket, filename, local_path=None, active = True, server_ip='12
     return True
 
 # Function to upload a file to the FTP server in server current directory
-def put_command(csocket, local_file, remote_filename=None, active = True, server_ip='127.0.0.1'):
+def put_command(csocket, local_file, remote_filename=None, context = None, active = True):
     if local_file is None or os.path.isfile(local_file) is False:
         print(f"[Client] Local file does not exist: {local_file}")
         return False
@@ -90,13 +107,29 @@ def put_command(csocket, local_file, remote_filename=None, active = True, server
             return False
         
         data_socket, addr = listen_socket.accept()
+        if context:
+            session = csocket.session
+            data_socket = context.wrap_socket(data_socket, server_side = True, session=session)
+        
         print(f"[Client] Connected to server for file upload: {addr}")
         with open(local_file, 'rb') as f:
             while True:
-                data = f.read(4096)
-                if not data:
-                    break
-                data_socket.sendall(data)
+                try:
+                    data_socket.settimeout(60)  # 60 second timeout for data transfer
+                    data = f.read(4096)
+                    if not data:
+                        break
+                    data_socket.sendall(data)
+                except socket.timeout:
+                    print("[Client] Data transfer timeout during upload")
+                    data_socket.close()
+                    listen_socket.close()
+                    return False
+                except socket.error as e:
+                    print(f"[Client] Socket error during upload: {e}")
+                    data_socket.close()
+                    listen_socket.close()
+                    return False
 
         data_socket.close()
         listen_socket.close()
@@ -125,7 +158,28 @@ def put_command(csocket, local_file, remote_filename=None, active = True, server
     
     # Get final response from server (226)
     response = csocket.recv(1024).decode()
-
+    if not response.startswith("226"):
+        print("[Client] Failed to complete file upload:", response)
+        return False
     print(f"[Client] File uploaded successfully: {remote_filename}")
     return True
+
+def mput_command(csocket, local_file_paths, context = None, active=True):
+    if not csocket or not local_file_paths:
+        print("[Client] No control socket or file paths provided.")
+        return False
+    
+    for local_file in local_file_paths:
+        if not os.path.isfile(local_file):
+            print(f"[Client] Local file does not exist: {local_file}")
+            continue
+        
+        remote_filename = os.path.basename(local_file)
+        print(f"[Client] Uploading file: {remote_filename}")
+        
+        if not put_command(csocket, local_file, remote_filename, active):
+            print(f"[Client] Failed to upload file: {remote_filename}")
+            continue
+        
+        print(f"[Client] Successfully uploaded file: {remote_filename}")
 
