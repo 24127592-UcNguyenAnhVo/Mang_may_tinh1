@@ -6,9 +6,9 @@ class FTPClient:
         self.server_ip = server_ip
         self.port = port
         self.control_socket = None
-        self.data_socket = None
         self.current_dir = None
         self.is_connected = False
+        self.mode = 0  # Default to active mode
     
     def connect(self, username=None, password=None):
         if not username:
@@ -21,13 +21,6 @@ class FTPClient:
             print("[Client] Failed to connect to FTP server.")
             return False
         
-        
-        self.data_socket = establish_pasv_connection(self.control_socket)
-        if not self.data_socket:
-            print("[Client] Failed to connect to data socket.")
-            self.control_socket.close()
-            return False
-        
         self.current_dir = get_current_directory(self.control_socket)
         self.is_connected = True
         return True
@@ -37,12 +30,8 @@ class FTPClient:
             self.control_socket.sendall(b'QUIT\r\n')
             self.control_socket.close()
         
-        if self.data_socket:
-            self.data_socket.close()
-        
         self.is_connected = False
         self.control_socket = None
-        self.data_socket = None
     
     def __enter__(self):
         return self

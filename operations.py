@@ -9,3 +9,11 @@ def get_current_directory(csocket):
         print("[Client] Failed to get current directory.")
         return None
     
+def list_directory(csocket, directory):
+    csocket.sendall(b'LIST\r\n')
+    response = csocket.recv(4096).decode()
+    if response:
+        print("[Client] Directory listing:")
+        print(response)
+    else:
+        print("[Client] Failed to list directory.")
