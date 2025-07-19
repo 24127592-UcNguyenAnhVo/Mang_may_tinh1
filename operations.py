@@ -1,29 +1,54 @@
 import socket
+import helper
+import ssl
+import updownload
 
-def get_current_directory(csocket):
-    csocket.sendall(b'PWD\r\n')
-    response = csocket.recv(1024).decode()
-    if response.startswith("257"):
-        directory = response.split('"')[1]
-        print("[Client] Current directory:", directory)
-        return directory
-    else:
-        print("[Client] Failed to get current directory.")
+
+def ls_command(csocket, directory=None, context = None, server_ip='127.0.0.1'):
+    # Step 1: Open data socket in passive mode
+    listen_socket = helper.establish_active_connection(csocket)
+    if listen_socket is None:
+        print("[Client] Failed to open data socket for listing.")
         return None
-    
-def ls_command(csocket, directory=None):
+
+    # Step 2: Send LIST command
     if directory:
-        csocket.sendall(f'list {directory}\r\n'.encode())
+        csocket.sendall(f'LIST {directory}\r\n'.encode())
     else:
-        csocket.sendall(b'list\r\n')
-    
-    response = csocket.recv(4096).decode()
-    if response.startswith("150"):
-        print("[client] directory listing received.")
-        return response.split('\r\n')[1:-1]  # return the list of files and directories
-    else:
-        print("[client] failed to retrieve directory listing.")
+        csocket.sendall(b'LIST\r\n')
+
+    dsocket, addr = listen_socket.accept()
+    listen_socket.close()
+
+    if context: 
+        # Create a server context for the data connection
+        server_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        server_context.check_hostname = False
+        server_context.verify_mode = ssl.CERT_NONE
+        
+        dsocket = server_context.wrap_socket(dsocket, server_side=True)
+    # Step 3: Wait for server to start transfer (150 response)
+    response = csocket.recv(1024).decode()
+    if not response.startswith("150"):
+        print("[Client] Failed to retrieve directory listing.")
+        print("[Client] Server response:", response) 
+        dsocket.close()
         return None
+
+    # Step 4: Read listing from data socket
+    listing_data = b""
+    while True:
+        chunk = dsocket.recv(4096)
+        if not chunk:
+            break
+        listing_data += chunk
+    dsocket.close()
+
+    # Step 5: Wait for transfer complete (226 response)
+    response = csocket.recv(1024).decode()
+    print("[Client] Directory listing received.")
+    # Split lines and return as list
+    return listing_data.decode().splitlines()
 
 def cd_command(csocket, directory):
     if not directory:
@@ -163,3 +188,11 @@ def rename_command(csocket, old_name, new_name):
     except socket.error as e:
         print(f"[Client] Socket error while renaming file: {e}")
         return False
+
+def get_command(csocket, filename, local_path=None, server_ip='127.0.0.1'):
+    """Download a file from the FTP server"""
+    return updownload.get_command(csocket, filename, local_path, server_ip=server_ip)
+
+def put_command(csocket, local_file, remote_filename=None, server_ip='127.0.0.1'):
+    """Upload a file to the FTP server"""
+    return updownload.put_command(csocket, local_file, remote_filename, server_ip=server_ip)

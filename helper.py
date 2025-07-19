@@ -8,8 +8,18 @@ def scan_file(file_path, server_ip='127.0.0.1', port=9000):
     scanning, animation_thread = wait_for_scan()
     
     client = socket.socket()
-    client.connect((server_ip, port))
-    print("[Client] Connected.")
+    try:
+        client.connect((server_ip, port))
+    except socket.error as e:
+        print(f"[Client] Failed to connect to clamav agent: {e}")
+        return None
+
+    print("[Client] Connected to clamav agent.")
+
+    if file_path is None or not os.path.isfile(file_path):
+        print(f"[Client] File does not exist: {file_path}")
+        client.close()
+        return None
 
     filename = os.path.basename(file_path)
     client.sendall(len(filename).to_bytes(4, 'big'))  
@@ -33,6 +43,25 @@ def scan_file(file_path, server_ip='127.0.0.1', port=9000):
     animation_thread.join(timeout=0.5)
 
     return reply.decode('utf-8')
+
+def wait_for_scan():
+    scanning = [True]  # Use list for mutable reference
+    
+    def animate_scan():
+        chars = "|/-\\"
+        idx = 0
+        while scanning[0]:
+            print(f'\r[ClamAV Agent] Scanning {chars[idx % len(chars)]} Please wait...', end='', flush=True)
+            idx += 1
+            time.sleep(0.2)
+        print('\r[ClamAV Agent] Scan completed.                    ')
+
+    # Start animation in background
+    animation_thread = threading.Thread(target=animate_scan)
+    animation_thread.daemon = True
+    animation_thread.start()
+    
+    return scanning, animation_thread
 
 def probe_ftp_auth_requirements(server_ip, port=21, username = 'anonymous'):
     client = socket.socket()
@@ -60,63 +89,64 @@ def probe_ftp_auth_requirements(server_ip, port=21, username = 'anonymous'):
     else:
         return None
     
-def upgrade_to_tls (csocket):
+def upgrade_to_tls(csocket):
+    server_ip = csocket.getpeername()[0]  # Extract server IP from socket
     csocket.sendall(b'AUTH TLS\r\n')
     response = csocket.recv(1024).decode()
     print("[Client] Authentication response:", response)
     
     if response.startswith("234"):
         print("[Client] Starting TLS handshake...")
-        # Wrap the socket with SSL/TLS
         context = ssl.create_default_context()
-        context.check_hostname = False
+        # I don't have a valid domain name and only use IPs :/
+        context.check_hostname = False 
         context.verify_mode = ssl.CERT_NONE
         
-        tls_socket = context.wrap_socket(csocket, server_hostname='127.0.0.1')
+        tls_socket = context.wrap_socket(csocket, server_hostname=server_ip)
         print("[Client] TLS connection established")
-        return tls_socket
+        
+        tls_socket.sendall(b'PROT P\r\n')
+        prot_response = tls_socket.recv(1024).decode()
+        print("[Client] PROT response:", prot_response)
+        if not prot_response.startswith("200"):
+            print("[Client] Failed to set data channel protection.")
+            tls_socket.close()
+            return None
+        
+        return tls_socket, context
     else:
         print("[Client] TLS not supported or failed")
-        return None
+        return None, None
 
-def wait_for_scan():
-    scanning = [True]  # Use list for mutable reference
-    
-    def animate_scan():
-        chars = "|/-\\"
-        idx = 0
-        while scanning[0]:
-            print(f'\r[ClamAV Agent] Scanning {chars[idx % len(chars)]} Please wait...', end='', flush=True)
-            idx += 1
-            time.sleep(0.2)
-        print('\r[ClamAV Agent] Scan completed.                    ')
-
-    # Start animation in background
-    animation_thread = threading.Thread(target=animate_scan)
-    animation_thread.daemon = True
-    animation_thread.start()
-    
-    return scanning, animation_thread
-
+# Returns a connected control socket and TLS context if applicable
 def establish_ftp_connection(server_ip, port, username, password = 'anonymous'):
     auth_required = probe_ftp_auth_requirements(server_ip, port, username)
 
     if auth_required is None:
         print("[Client] Unable to determine authentication status.")
-        return
+        return None, None
     
     csocket = socket.socket()
-    csocket.connect((server_ip, port))
+    try:
+        csocket.connect((server_ip, port))
+    except socket.error as e:
+        print(f"[Client] Failed to connect to FTP server: {e}")
+        return None, None
+    
     welcome_message = csocket.recv(1024).decode()    
     if not welcome_message.startswith("220"):
         print("[Client] Failed to connect to server.")
         csocket.close()
-        return
+        return None, None
 
     if auth_required is True:
         print("[Client] Authentication required. Attempting to log in...")
         
-        conn = upgrade_to_tls (csocket)
+        conn, context = upgrade_to_tls(csocket)
+        if conn is None:
+            print("[Client] Failed to upgrade to TLS.")
+            csocket.close()
+            return None, None
         
         conn.sendall(f'USER {username}\r\n'.encode())
         response = conn.recv(1024).decode()
@@ -126,17 +156,17 @@ def establish_ftp_connection(server_ip, port, username, password = 'anonymous'):
             
             if response.startswith("230"):
                 print(f"[Client] Logged in as {username}.")
-                return conn
+                return conn, context
             elif response.startswith("530"):
                 print("[Client] Login failed. Incorrect username or password.")
                 conn.sendall(b'QUIT\r\n')
                 conn.close()
-                return None
+                return None, None
         else:
             print("[Client] Failed to send username.")
             conn.sendall(b'QUIT\r\n')
             conn.close()
-            return None
+            return None, None
         
     else: 
         print("[Client] No authentication required")
@@ -145,17 +175,17 @@ def establish_ftp_connection(server_ip, port, username, password = 'anonymous'):
         if not response.startswith("331"):
             print("[Client] Failed to send username.")
             csocket.close()
-            return None
+            return None, None
         
         csocket.sendall(f'PASS {password}\r\n'.encode())
         response = csocket.recv(1024).decode()
         if not response.startswith("230"):
             print("[Client] Failed to log in. Incorrect username or password.")
             csocket.close()
-            return None
+            return None, None
         
         print(f"[Client] Logged in as {username}.")
-        return csocket
+        return csocket, None
         
 def open_connection_to_server(server_ip, port):
     conn = socket.socket()
@@ -168,7 +198,9 @@ def open_connection_to_server(server_ip, port):
     
     return conn
 
-def establish_pasv_connection(csocket):
+# Return data socket for passive mode 
+def establish_pasv_connection(csocket, context = None):
+    server_ip = csocket.getpeername()[0]  # Extract server IP from socket
     csocket.sendall(b'PASV\r\n')
     response = csocket.recv(1024).decode()
     print("[Client] PASV response:", response)
@@ -183,8 +215,15 @@ def establish_pasv_connection(csocket):
         return None
     
     data_ip, data_port = pasv_info
-    return open_connection_to_server(data_ip, data_port)
+    dsocket = open_connection_to_server(data_ip, data_port)
 
+    # Resume TLS session if applicable
+    if context:
+        session = csocket.session
+        dsocket = context.wrap_socket(dsocket, server_hostname=server_ip, session=session)
+    
+    return dsocket
+    
 def parse_pasv_response(response):
     if not response.startswith("227"):
         return None
@@ -196,6 +235,8 @@ def parse_pasv_response(response):
     except (IndexError, ValueError):
         return None
 
+# Return the listening socket for active mode
+# Call accept() on this socket after sending a transfer command
 def establish_active_connection(csocket):
     # Create a socket to listen for incoming data connections from the server
     listen_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -224,6 +265,3 @@ def establish_active_connection(csocket):
         return None
 
     return listen_socket
-
-
-    
