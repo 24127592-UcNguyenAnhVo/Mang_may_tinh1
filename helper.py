@@ -157,16 +157,16 @@ def establish_ftp_connection(server_ip, port, username, password = 'anonymous'):
         print(f"[Client] Logged in as {username}.")
         return csocket
         
-def connect_data_socket(server_ip, port):
-    dsocket = socket.socket()
+def open_connection_to_server(server_ip, port):
+    conn = socket.socket()
     try:
-        dsocket.connect((server_ip, port))
+        conn.connect((server_ip, port))
         print("[Client] Data socket connected.")
     except socket.error as e:
         print(f"[Client] Failed to connect to data socket: {e}")
         return None
     
-    return dsocket
+    return conn
 
 def establish_pasv_connection(csocket):
     csocket.sendall(b'PASV\r\n')
@@ -183,7 +183,7 @@ def establish_pasv_connection(csocket):
         return None
     
     data_ip, data_port = pasv_info
-    return connect_data_socket(data_ip, data_port)
+    return open_connection_to_server(data_ip, data_port)
 
 def parse_pasv_response(response):
     if not response.startswith("227"):
@@ -195,3 +195,35 @@ def parse_pasv_response(response):
         return ip, port
     except (IndexError, ValueError):
         return None
+
+def establish_active_connection(csocket):
+    # Create a socket to listen for incoming data connections from the server
+    listen_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listen_socket.bind(('', 0))  
+    listen_socket.listen(1)
+
+    # Get the local IP and port for the data connection
+    local_ip = csocket.getsockname()[0]
+    local_port = listen_socket.getsockname()[1]
+
+    # Format the PORT command with the local IP and port
+    ip_parts = local_ip.split('.')
+    p1 = local_port // 256
+    p2 = local_port % 256
+    port_command = ','.join(ip_parts + [str(p1), str(p2)])
+
+    # Send the PORT command to the server
+    command = f'PORT {port_command}\r\n'
+    csocket.sendall(command.encode())
+    response = csocket.recv(1024).decode()
+    print("[Client] PORT response:", response)
+
+    if not response.startswith("200"):
+        print("[Client] Failed to enter active mode.")
+        listen_socket.close()
+        return None
+
+    return listen_socket
+
+
+    
