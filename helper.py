@@ -3,14 +3,23 @@ import os
 import ssl
 import time
 import threading
+from tqdm import tqdm
+class ProcessTracker:
+    def __init__(self, total, description="Processing", unit='B'):
+        self.pbar = tqdm(total=total, desc=description, unit=unit, dynamic_ncols=True)
+    def update(self, delta):
+        self.pbar.update(delta)
+    def close(self):
+        if not self.pbar.disable:
+            self.pbar.close()
+            time.sleep(0.1)  
 
-def scan_file(file_path, server_ip='127.0.0.1', port=9000):
-    scanning, animation_thread = wait_for_scan()
-    
+def scan_file(file_path, server_ip='127.0.0.1', port=9001):    
     client = socket.socket()
     try:
-        client.settimeout(30)  # 30 second timeout
+        client.settimeout(30)  
         client.connect((server_ip, port))
+        client.settimeout(None) 
     except socket.timeout:
         print(f"[Client] Connection timeout to clamav agent {server_ip}:{port}")
         client.close()
@@ -27,28 +36,42 @@ def scan_file(file_path, server_ip='127.0.0.1', port=9000):
         client.close()
         return None
 
+    # Send filename length and name
     filename = os.path.basename(file_path)
     client.sendall(len(filename).to_bytes(4, 'big'))  
-    client.sendall(filename.encode('utf-8'))
+    client.sendall(filename.encode('utf-8')) 
     print("[Client] Sent filename:", filename)
 
+    # Send file size
     file_size = os.path.getsize(file_path)
-    client.sendall(file_size.to_bytes(8, 'big'))  # Send file size
+    client.sendall(file_size.to_bytes(8, 'big'))  
 
+    # Send file content
     with open(file_path, 'rb') as f:
         while chunk := f.read(4096):
             client.sendall(chunk)
-
-    client.sendall(b'DONE')  # Tell server we're done
-
-    # Now wait for response
+    
+    # Wait for OK response
+    time.sleep(0.5)  # Give server time to process
     reply = client.recv(1024)
-    client.close()
+    if reply != b'OK':
+        print(f"[Client] Failed to send file {filename} to ClamAV agent.")
+        client.close()
+        return None
+    print(f"[ClamAV Agent] Received file: {filename}")
 
+    # Start scanning animation
+    scanning, animation_thread = wait_for_scan()
+    
+    # Wait for scan result
+    scan_result = client.recv(1024)
+    
+    # Close the client socket
+    client.close()
     scanning[0] = False
     animation_thread.join(timeout=0.5)
-
-    return reply.decode('utf-8')
+    
+    return scan_result.decode('utf-8')
 
 def wait_for_scan():
     scanning = [True]  # Use list for mutable reference
@@ -59,8 +82,7 @@ def wait_for_scan():
         while scanning[0]:
             print(f'\r[ClamAV Agent] Scanning {chars[idx % len(chars)]} Please wait...', end='', flush=True)
             idx += 1
-            time.sleep(0.2)
-        print('\r[ClamAV Agent] Scan completed.                    ')
+            time.sleep(0.2)           
 
     # Start animation in background
     animation_thread = threading.Thread(target=animate_scan)
@@ -281,7 +303,6 @@ def establish_active_connection(csocket):
     command = f'PORT {port_command}\r\n'
     csocket.sendall(command.encode())
     response = csocket.recv(1024).decode()
-    print("[Client] PORT response:", response)
 
     if not response.startswith("200"):
         print("[Client] Failed to enter active mode.")

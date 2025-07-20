@@ -86,14 +86,12 @@ def pwd_command(csocket):
     try:
         csocket.sendall(b'PWD\r\n')
         response = csocket.recv(1024).decode()
-        print("[Client] Server response:", response)
 
         if response.startswith("257"):
             start = response.find('"')
             end = response.rfind('"')
             if start != -1 and end != -1 and end > start:
                 current_directory = response[start+1:end]
-                print(f"[Client] Current directory: {current_directory}")
                 return current_directory
             else:
                 print("[Client] Could not parse directory path.")

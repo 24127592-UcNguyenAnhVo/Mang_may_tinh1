@@ -1,6 +1,7 @@
 from helper import*
 import operations
 import updownload
+import subprocess
 
 class FTPClient:
     def __init__(self, server_ip='127.0.0.1', port=21):
@@ -10,13 +11,22 @@ class FTPClient:
         self.ssl_context = None
         self.current_dir = None
         self.is_connected = False
-        self.active_mode = False  # Default to active mode
-    
+        self.active_mode = True  # Default to active mode
+        
+        self.clamav_process = subprocess.Popen(['python3', 'clamav_agent.py'])
+        time.sleep(0.5)
+        if self.clamav_process.poll() is not None:
+            raise RuntimeError("[Client] Failed to start ClamAV agent.")
+
     def connect(self, username=None, password=None):
         if not username:
             username = input("Enter username: ")
         if not password:
             password = input("Enter password: ")
+
+        if not username:
+            username = 'anonymous'
+            password = 'anonymous@'
 
         self.control_socket, self.ssl_context = establish_ftp_connection(self.server_ip, self.port, username, password)
         if not self.control_socket:
@@ -59,6 +69,15 @@ class FTPClient:
    
         self.is_connected = False
         self.control_socket = None
+        if self.clamav_process:
+            try:
+                self.clamav_process.terminate()
+                self.clamav_process.wait(timeout=5)  # Wait for clean shutdown
+            except:
+                try:
+                    self.clamav_process.kill()  # Force kill if needed
+                except:
+                    pass
     
     def __enter__(self):
         return self
@@ -144,14 +163,12 @@ def main():
     else:
         port = int(port)
     
-    with FTPClient(server_ip, port) as ftp:
-        if ftp.connect():
-            print(f"[Client] Successfully connected to FTP server at {server_ip}:{port}")
-            ftp.put_command('D:\Download\\book here\Calculus make easy.pdf')
-            #ftp.put_command('send/teet.txt')
-            ftp.ls_command()
-        else:
-            print(f"[Client] Failed to establish FTP connection to {server_ip}:{port}")
+    ftp = FTPClient(server_ip, port)
+    if ftp.connect():
+        print(f"[Client] Successfully connected to FTP server at {server_ip}:{port}")
+        ftp.put_command('D:\Download\\book here\math-deep.pdf', 'tete.txt')
+    else:
+        print(f"[Client] Failed to establish FTP connection to {server_ip}:{port}")
 
 if __name__ == "__main__":
     main()
