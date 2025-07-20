@@ -310,3 +310,13 @@ def establish_active_connection(csocket):
         return None
 
     return listen_socket
+
+def size_command(csocket, filename):
+    csocket.sendall(f'SIZE {filename}\r\n'.encode())
+    response = csocket.recv(1024).decode()
+    if response.startswith("213"):
+        size = int(response.split()[1])
+        return size
+    else:
+        print("[Client] Failed to get file size:", response)
+        return None
