@@ -131,7 +131,7 @@ class FTPClient:
         if not self.is_connected:
             print("[Client] Not connected to FTP server.")
             return None
-        return updownload.put_command(self.control_socket, local_file, remote_filename, active= self.active_mode)
+        return updownload.put_command(self.control_socket, local_file, remote_filename, self.ssl_context, active= self.active_mode)
 
     def get_command(self, filename, local_path=None):
         if not self.is_connected:
@@ -167,8 +167,10 @@ def main():
     ftp = FTPClient(server_ip, port)
     if ftp.connect():
         print(f"[Client] Successfully connected to FTP server at {server_ip}:{port}")
-        ftp.put_command('send/teet.txt', 'downloaded_tete.txt')
-        ftp.get_command('tete.txt', 'downloaded_tete.txt')
+        #ftp.put_command('send/teet.txt', 'downloaded_tete.txt')
+        #ftp.get_command('tete.txt', 'downloaded_tete.txt')
+        #ftp.mput_command(['send/teet.txt', 'downloaded_tete.txt'])
+        ftp.mget_command(['tete.txt', 'downloaded_tete.txt'])
     else:
         print(f"[Client] Failed to establish FTP connection to {server_ip}:{port}")
 

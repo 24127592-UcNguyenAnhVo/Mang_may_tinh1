@@ -187,12 +187,10 @@ def mput_command(csocket, local_file_paths, context = None, active=True):
         remote_filename = os.path.basename(local_file)
         print(f"[Client] Uploading file: {remote_filename}")
         
-        if not put_command(csocket, local_file, remote_filename, active):
+        if not put_command(csocket, local_file, remote_filename, context, active):
             print(f"[Client] Failed to upload file: {remote_filename}")
             continue
         
-        print(f"[Client] Successfully uploaded file: {remote_filename}")
-
 def mget_command(csocket, remote_file_paths, local_dir=None, context=None, active=True):
     confirmation = input("[Client] Do you want to download multiple files? (y/n): ").strip().lower()
     if confirmation != 'y':
@@ -216,4 +214,3 @@ def mget_command(csocket, remote_file_paths, local_dir=None, context=None, activ
             print(f"[Client] Failed to download file: {remote_file}")
             continue
         
-        print(f"[Client] Successfully downloaded file: {remote_file}")
