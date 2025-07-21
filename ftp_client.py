@@ -11,7 +11,7 @@ class FTPClient:
         self.ssl_context = None
         self.current_dir = None
         self.is_connected = False
-        self.active_mode = True  # Default to active mode
+        self.active_mode = False  # Default to active mode
         
         self.clamav_process = subprocess.Popen(['python3', 'clamav_agent.py'])
         time.sleep(0.5)
@@ -97,7 +97,7 @@ class FTPClient:
             return None
         print("[Client] Directory listing:")
         for item in list:
-            print(f"  {item}")
+            print(f"{item}")
         return list
 
     def cd_command(self, directory):

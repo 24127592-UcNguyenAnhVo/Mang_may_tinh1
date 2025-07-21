@@ -232,7 +232,6 @@ def open_connection_to_server(server_ip, port):
     try:
         conn.settimeout(30)  # 30 second timeout
         conn.connect((server_ip, port))
-        print("[Client] Data socket connected.")
     except socket.timeout:
         print(f"[Client] Connection timeout to {server_ip}:{port}")
         conn.close()
@@ -246,10 +245,8 @@ def open_connection_to_server(server_ip, port):
 
 # Return data socket for passive mode 
 def establish_pasv_connection(csocket, context = None):
-    server_ip = csocket.getpeername()[0]  # Extract server IP from socket
     csocket.sendall(b'PASV\r\n')
     response = csocket.recv(1024).decode()
-    print("[Client] PASV response:", response)
 
     if not response.startswith("227"):
         print("[Client] Failed to enter passive mode.")
@@ -266,6 +263,7 @@ def establish_pasv_connection(csocket, context = None):
     # Resume TLS session if applicable
     if context:
         session = csocket.session
+        server_ip = csocket.getpeername()[0] 
         dsocket = context.wrap_socket(dsocket, server_hostname=server_ip, session=session)
     
     return dsocket

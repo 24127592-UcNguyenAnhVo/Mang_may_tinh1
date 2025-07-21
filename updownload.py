@@ -38,11 +38,12 @@ def get_command(csocket, filename, local_path=None, context=None, active=True):
             
             data_socket, addr = listen_socket.accept()
             if context:
+                server_ip = csocket.getpeername()[0] 
                 session = csocket.session
-                data_socket = context.wrap_socket(data_socket, server_side=True, session=session)
+                data_socket = context.wrap_socket(data_socket, server_hostname=server_ip, session = session)
         
         else:
-            data_socket = helper.establish_pasv_connection(csocket, context=None)
+            data_socket = helper.establish_pasv_connection(csocket, context)
             if not data_socket:
                 print("[Client] Failed to establish passive connection.")
                 return False
@@ -122,10 +123,11 @@ def put_command(csocket, local_file, remote_filename=None, context=None, active=
             data_socket, addr = listen_socket.accept()
             if context:
                 session = csocket.session
-                data_socket = context.wrap_socket(data_socket, server_side=True, session=session)
+                server_ip = csocket.getpeername()[0]
+                data_socket = context.wrap_socket(data_socket, server_hostname = server_ip, session=session)
         
         else:
-            data_socket = helper.establish_pasv_connection(csocket, context=context)
+            data_socket = helper.establish_pasv_connection(csocket, context)
             if not data_socket:
                 print("[Client] Failed to establish passive connection.")
                 return False
