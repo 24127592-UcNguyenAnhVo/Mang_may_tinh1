@@ -232,3 +232,21 @@ def status_command(csocket):
     except socket.error as e:
         print(f"[Client] Socket error while getting status: {e}")
         return None
+    
+def transfer_mode_command(csocket, mode):
+    if mode not in ['I', 'A']:
+        print("[Client] Invalid transfer mode. Use 'I' for binary or 'A' for ASCII.")
+        return False
+    
+    try:
+        csocket.sendall(f'TYPE {mode}\r\n'.encode())
+        response = csocket.recv(1024).decode()
+        
+        if response.startswith("200"):
+            return True
+        else:
+            print(f"[Client] Failed to set transfer mode: {response.strip()}")
+            return False
+    except socket.error as e:
+        print(f"[Client] Socket error while setting transfer mode: {e}")
+        return False

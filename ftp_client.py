@@ -243,6 +243,18 @@ class FTPClient:
             print(f"[Client] Failed to execute status command")
         return result
 
+    def transfer_mode(self, mode):
+        if not self.is_connected:
+            print("[Client] Not connected to FTP server.")
+            return None
+        
+        result = operations.transfer_mode_command(self.control_socket, mode)
+        if result:
+            print(f"[Client] Transfer mode set to {mode}")
+        else:
+            print(f"[Client] Failed to set transfer mode to {mode}")
+        return result
+
 def main():
     # Example: Connect to a remote FTP server
     # Replace '192.168.1.100' with the actual IP of your FTP server
@@ -263,10 +275,7 @@ def main():
         #ftp.get_command('tete.txt', 'downloaded_tete.txt')
         #ftp.mput_command(['send/teet.txt', 'downloaded_tete.txt'])
         #ftp.mget_command(['tete.txt', 'downloaded_tete.txt'])
-        ftp.mkdir_command('test_dir')
-        ftp.ls_command()
-        ftp.rmdir_command('test_dir')
-        ftp.disconnect()
+        ftp.transfer_mode('I')  # Set transfer mode to binary
     else:
         print(f"[Client] Failed to establish FTP connection to {server_ip}:{port}")
 
