@@ -204,6 +204,7 @@ class FTPClient:
         if not self.is_connected:
             print("[Client] Not connected to FTP server.")
             return None
+        
         result = updownload.mput_command(self.control_socket, local_files, context = self.ssl_context, active= self.active_mode)
         if result:
             print(f"[Client] Successfully uploaded multiple files")
