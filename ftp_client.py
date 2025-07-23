@@ -11,7 +11,7 @@ class FTPClient:
         self.ssl_context = None
         self.current_dir = None
         self.is_connected = False
-        self.active_mode = False  # Default to active mode
+        self.active_mode = True  # Default to active mode
         
         self.clamav_process = subprocess.Popen(['python3', 'clamav_agent.py'])
         time.sleep(0.5)
@@ -95,7 +95,7 @@ class FTPClient:
         if list is None:
             print("[Client] Failed to retrieve directory listing.")
             return None
-        print("[Client] Directory listing:")
+        print("[Client] Directory listing retrieved successfully:")
         for item in list:
             print(f"{item}")
         return list
@@ -106,51 +106,143 @@ class FTPClient:
             return None
         result = operations.cd_command(self.control_socket, directory)
         if result:
+            print(f"[Client] Successfully changed to directory: {directory}")
             self.current_dir = directory
+        else:
+            print(f"[Client] Failed to change to directory: {directory}")
         return result
 
     def get_command(self, filename, local_path=None):
         if not self.is_connected:
             print("[Client] Not connected to FTP server.")
             return None
-        return operations.get_command(self.control_socket, filename, local_path, self.server_ip)
+        result = operations.get_command(self.control_socket, filename, local_path, self.server_ip)
+        if result:
+            print(f"[Client] Successfully downloaded file: {filename}")
+        else:
+            print(f"[Client] Failed to download file: {filename}")
+        return result
 
     def put_command(self, local_file, remote_filename=None):
         if not self.is_connected:
             print("[Client] Not connected to FTP server.")
             return None
-        return operations.put_command(self.control_socket, local_file, remote_filename, self.server_ip)
+        result = operations.put_command(self.control_socket, local_file, remote_filename, self.server_ip)
+        if result:
+            print(f"[Client] Successfully uploaded file: {local_file}")
+        else:
+            print(f"[Client] Failed to upload file: {local_file}")
+        return result
 
     def pwd_command(self):
         if not self.is_connected:
             print("[Client] Not connected to FTP server.")
             return None
-        return operations.get_current_directory(self.control_socket)
+        result = operations.get_current_directory(self.control_socket)
+        if result:
+            print(f"[Client] Current directory: {result}")
+        else:
+            print("[Client] Failed to get current directory")
+        return result
+    
+    def rmdir_command(self, directory):
+        if not self.is_connected:
+            print("[Client] Not connected to FTP server.")
+            return None
+        result = operations.rmdir_command(self.control_socket, directory, self.ssl_context)
+        if result:
+            print(f"[Client] Successfully removed directory: {directory}")
+        else:
+            print(f"[Client] Failed to remove directory: {directory}")
+        return result
+    
+    def delete_command(self, filename):
+        if not self.is_connected:
+            print("[Client] Not connected to FTP server.")
+            return None
+        result = operations.delete_command(self.control_socket, filename)
+        if result:
+            print(f"[Client] Successfully deleted file: {filename}")
+        else:
+            print(f"[Client] Failed to delete file: {filename}")
+        return result
+    
+    def mkdir_command(self, directory):
+        if not self.is_connected:
+            print("[Client] Not connected to FTP server.")
+            return None
+        result = operations.mkdir_command(self.control_socket, directory)
+        if result:
+            print(f"[Client] Successfully created directory: {directory}")
+        else:
+            print(f"[Client] Failed to create directory: {directory}")
+        return result
     
     def put_command(self, local_file, remote_filename=None):
         if not self.is_connected:
             print("[Client] Not connected to FTP server.")
             return None
-        return updownload.put_command(self.control_socket, local_file, remote_filename, self.ssl_context, active= self.active_mode)
+        result = updownload.put_command(self.control_socket, local_file, remote_filename, self.ssl_context, active= self.active_mode)
+        if result:
+            print(f"[Client] Successfully uploaded file: {local_file}")
+        else:
+            print(f"[Client] Failed to upload file: {local_file}")
+        return result
 
     def get_command(self, filename, local_path=None):
         if not self.is_connected:
             print("[Client] Not connected to FTP server.")
             return None
-        return updownload.get_command(self.control_socket, filename, local_path, self.ssl_context, active= self.active_mode)
+        result = updownload.get_command(self.control_socket, filename, local_path, self.ssl_context, active= self.active_mode)
+        if result:
+            print(f"[Client] Successfully downloaded file: {filename}")
+        else:
+            print(f"[Client] Failed to download file: {filename}")
+        return result
     
     def mput_command(self, local_files):
         if not self.is_connected:
             print("[Client] Not connected to FTP server.")
             return None
-        return updownload.mput_command(self.control_socket, local_files, context = self.ssl_context, active= self.active_mode)
+        result = updownload.mput_command(self.control_socket, local_files, context = self.ssl_context, active= self.active_mode)
+        if result:
+            print(f"[Client] Successfully uploaded multiple files")
+        else:
+            print(f"[Client] Failed to upload multiple files")
+        return result
     
     def mget_command(self, filenames, local_path=None):
         if not self.is_connected:
             print("[Client] Not connected to FTP server.")
             return None
-        return updownload.mget_command(self.control_socket, filenames, local_path, context = self.ssl_context, active= self.active_mode)
+        result = updownload.mget_command(self.control_socket, filenames, local_path, context = self.ssl_context, active= self.active_mode)
+        if result:
+            print(f"[Client] Successfully downloaded multiple files")
+        else:
+            print(f"[Client] Failed to download multiple files")
+        return result
     
+    def toggle_passive_mode(self):
+        if not self.is_connected:
+            print("[Client] Not connected to FTP server.")
+            return None
+        self.active_mode = not self.active_mode
+        mode = "active" if self.active_mode else "passive"
+        print(f"[Client] Successfully switched to {mode} mode.")
+        return mode
+    
+    def status(self):
+        if not self.is_connected:
+            print("[Client] Not connected to FTP server.")
+            return None
+        
+        result = operations.status_command(self.control_socket)
+        if result:
+            print(f"[Client] Status command executed successfully")
+        else:
+            print(f"[Client] Failed to execute status command")
+        return result
+
 def main():
     # Example: Connect to a remote FTP server
     # Replace '192.168.1.100' with the actual IP of your FTP server
@@ -170,7 +262,11 @@ def main():
         #ftp.put_command('send/teet.txt', 'downloaded_tete.txt')
         #ftp.get_command('tete.txt', 'downloaded_tete.txt')
         #ftp.mput_command(['send/teet.txt', 'downloaded_tete.txt'])
-        ftp.mget_command(['tete.txt', 'downloaded_tete.txt'])
+        #ftp.mget_command(['tete.txt', 'downloaded_tete.txt'])
+        ftp.mkdir_command('test_dir')
+        ftp.ls_command()
+        ftp.rmdir_command('test_dir')
+        ftp.disconnect()
     else:
         print(f"[Client] Failed to establish FTP connection to {server_ip}:{port}")
 

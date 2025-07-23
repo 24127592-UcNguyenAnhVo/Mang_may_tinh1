@@ -54,7 +54,6 @@ def ls_command(csocket, directory=None, context = None):
 
     # Step 5: Wait for transfer complete (226 response)
     response = csocket.recv(1024).decode()
-    print("[Client] Directory listing received.")
     # Split lines and return as list
     return listing_data.decode().splitlines()
 
@@ -66,10 +65,8 @@ def cd_command(csocket, directory):
     try:
         csocket.sendall(f'CWD {directory}\r\n'.encode())
         response = csocket.recv(1024).decode()
-        print("[Client] Server response:", response)
 
         if response.startswith("250"):
-            print(f"[Client] Changed to directory: {directory}")
             return True
         elif response.startswith("550"):
             print(f"[Client] Failed to change directory: {directory} (Not found or no permission)")
@@ -111,7 +108,6 @@ def mkdir_command(csocket, directory):
     try:
         csocket.sendall(f'MKD {directory}\r\n'.encode())
         response = csocket.recv(1024).decode()
-        print("[Client] Server response:", response)
         if response.startswith("257"):
             print(f"[Client] Directory created: {directory}")
             return True
@@ -125,27 +121,58 @@ def mkdir_command(csocket, directory):
         print(f"[Client] Socket error while creating directory: {e}")
         return False
 
-def rmdir_command(csocket, directory):
+def delete_directory_recursive(csocket, path, context = None):
+    # Save current directory
+    current_dir = pwd_command(csocket)
+
+    # Change to the target directory
+    if not cd_command(csocket, path):
+        return False
+
+    # List items in current (now target) directory
+    items = ls_command(csocket, None, context)
+    if items is None:
+        return False
+
+    for item in items:
+        parts = item.split()
+        name = parts[-1]
+
+        if item.lower().startswith("d"):  # Directory (for UNIX-style LIST)
+            if not delete_directory_recursive(csocket, name, context):
+                return False
+        else:
+            if not delete_command(csocket, name):
+                print(f"[Client] Failed to delete file: {name}")
+                return False
+
+    print(pwd_command(csocket))  # Debug: print current directory after deletion))
+    cd_command(csocket, current_dir)  # Change back to original directory
+
+    # Now directory is empty, delete it
+    csocket.sendall(f'RMD {path}\r\n'.encode())
+    response = csocket.recv(1024).decode()
+
+    if response.startswith("250"):
+        print(f"[Client] Directory removed: {path}")
+        return True
+    elif response.startswith("550"):
+        print(f"[Client] Failed to remove directory: {path} (Not empty or no permission)")
+        return False
+    else:
+        print(f"[Client] Failed to remove directory: {path}, Response: {response.strip()}")
+        return False
+
+def rmdir_command(csocket, directory, context = None):
     if not directory:
         print("[Client] No directory specified.")
         return False
     try:
-        csocket.sendall(f'RMD {directory}\r\n'.encode())
-        response = csocket.recv(1024).decode()
-        print("[Client] Server response:", response)
-
-        if response.startswith("250"):
-            print(f"[Client] Directory removed: {directory}")
-            return True
-        elif response.startswith("550"):
-            print(f"[Client] Failed to remove directory: {directory} (Not empty or no permission)")
-            return False
-        else:
-            print(f"[Client] Unexpected response: {response.strip()}")
-            return False
+        return delete_directory_recursive(csocket, directory, context)
     except socket.error as e:
         print(f"[Client] Socket error while removing directory: {e}")
         return False
+
 
 def delete_command(csocket, filename):
     if not filename:
@@ -154,7 +181,6 @@ def delete_command(csocket, filename):
     try:
         csocket.sendall(f'DELE {filename}\r\n'.encode())
         response = csocket.recv(1024).decode()
-        print("[Client] Server response:", response)
         if response.startswith("250"):
             print(f"[Client] File deleted: {filename}")
             return True
@@ -175,12 +201,10 @@ def rename_command(csocket, old_name, new_name):
     try:
         csocket.sendall(f'RNFR {old_name}\r\n'.encode())
         response = csocket.recv(1024).decode()
-        print("[Client] Server response:", response)
         
         if response.startswith("350"):
             csocket.sendall(f'RNTO {new_name}\r\n'.encode())
             response = csocket.recv(1024).decode()
-            print("[Client] Server response:", response)
             
             if response.startswith("250"):
                 print(f"[Client] File renamed from {old_name} to {new_name}")
@@ -195,10 +219,16 @@ def rename_command(csocket, old_name, new_name):
         print(f"[Client] Socket error while renaming file: {e}")
         return False
 
-def get_command(csocket, filename, local_path=None, server_ip='127.0.0.1'):
-    """Download a file from the FTP server"""
-    return updownload.get_command(csocket, filename, local_path, server_ip=server_ip)
-
-def put_command(csocket, local_file, remote_filename=None, server_ip='127.0.0.1'):
-    """Upload a file to the FTP server"""
-    return updownload.put_command(csocket, local_file, remote_filename, server_ip=server_ip)
+def status_command(csocket):
+    try:
+        csocket.sendall(b'STAT\r\n')
+        response = csocket.recv(1024).decode()
+        
+        if response.startswith("211"):
+            return response[4:].strip()  
+        else:
+            print("[Client] Unexpected response for status command.")
+            return None
+    except socket.error as e:
+        print(f"[Client] Socket error while getting status: {e}")
+        return None
